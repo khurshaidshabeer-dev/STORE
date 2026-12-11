@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Medical Store Manager</title>
+<style>
+:root{--blue:#1769aa;--navy:#12304a;--bg:#f3f7fb;--white:#fff;--muted:#66788a;--red:#d64545;--green:#16845b}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:#1e293b}
+header{background:linear-gradient(120deg,var(--navy),var(--blue));color:white;padding:24px 5%;display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+header h1{margin:0;font-size:25px}header p{margin:6px 0 0;color:#dceeff}
+main{max-width:1200px;margin:25px auto;padding:0 18px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:20px}
+.stat,.panel,.product{background:white;border-radius:14px;padding:18px;box-shadow:0 5px 18px #16324f0d}
+.stat small{color:var(--muted)}.stat strong{display:block;font-size:27px;margin-top:8px;color:var(--navy)}
+.layout{display:grid;grid-template-columns:340px 1fr;gap:18px;align-items:start}
+h2{font-size:19px;margin:0 0 16px;color:var(--navy)}
+label{display:block;font-size:13px;font-weight:bold;margin:12px 0 6px;color:#415366}
+input,textarea,select{width:100%;padding:11px;border:1px solid #d7e0e9;border-radius:8px;font:inherit;background:white}
+textarea{min-height:70px;resize:vertical}
+button{border:0;border-radius:8px;padding:10px 14px;font-weight:bold;cursor:pointer;background:var(--blue);color:white}
+button:hover{filter:brightness(.94)}button.secondary{background:#e8f1f8;color:var(--navy)}button.danger{background:#fff0f0;color:var(--red)}
+button.success{background:var(--green)}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.toolbar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}.toolbar input{flex:1;min-width:180px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.product{padding:0;overflow:hidden}.product img{width:100%;height:145px;object-fit:cover;background:#edf2f7}
+.product-body{padding:14px}.product h3{margin:0 0 8px;font-size:17px}.muted{color:var(--muted);font-size:13px;line-height:1.5}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.pill{font-size:11px;padding:5px 8px;border-radius:20px;background:#eaf3fb;color:#175b91}
+.pill.low{background:#fff0e8;color:#b45309}.price{font-weight:bold;color:var(--green);font-size:17px}
+.empty{text-align:center;color:var(--muted);padding:35px 10px;grid-column:1/-1}
+.notice{background:#fff8df;border:1px solid #f2df9b;padding:12px;border-radius:10px;color:#755b12;font-size:13px;margin-top:16px}
+.hidden{display:none!important}
+@media(max-width:800px){.layout{grid-template-columns:1fr}header h1{font-size:21px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🩺 Medical Store Manager</h1><p>Manage medicines, prices and stock in one place</p></div>
+  <div class="actions"><button class="secondary" id="exportBtn">Export Backup</button><button class="secondary" id="importBtn">Import Backup</button><input id="importFile" type="file" accept="application/json" class="hidden"></div>
+</header>
+<main>
+  <section class="stats">
+    <div class="stat"><small>Total products</small><strong id="totalProducts">0</strong></div>
+    <div class="stat"><small>Total units in stock</small><strong id="totalUnits">0</strong></div>
+    <div class="stat"><small>Low-stock products</small><strong id="lowStock">0</strong></div>
+    <div class="stat"><small>Estimated stock value</small><strong id="stockValue">Rs 0</strong></div>
+  </section>
+  <div class="layout">
+    <section class="panel">
+      <h2 id="formTitle">Add a Product</h2>
+      <form id="productForm">
+        <input type="hidden" id="editId">
+        <label for="name">Medicine / Product name *</label><input id="name" required maxlength="100" placeholder="e.g. Paracetamol">
+        <label for="company">Company / Brand</label><input id="company" maxlength="100" placeholder="Company name">
+        <label for="category">Category</label><select id="category"><option>Medicine</option><option>Personal Care</option><option>First Aid</option><option>Medical Equipment</option><option>Other</option></select>
+        <label for="price">Selling price (Rs) *</label><input id="price" type="number" min="0" step="0.01" required placeholder="0">
+        <label for="quantity">Quantity in stock *</label><input id="quantity" type="number" min="0" step="1" required placeholder="0">
+        <label for="expiry">Expiry date</label><input id="expiry" type="date">
+        <label for="lowAt">Low-stock alert threshold</label><input id="lowAt" type="number" min="0" step="1" value="5">
+        <label for="description">Details / Notes</label><textarea id="description" maxlength="500" placeholder="Product details..."></textarea>
+        <label for="photo">Product picture</label><input id="photo" type="file" accept="image/*">
+        <div class="actions"><button type="submit" class="success" id="saveBtn">Save Product</button><button type="button" class="secondary hidden" id="cancelBtn">Cancel Edit</button></div>
+      </form>
+      <div class="notice"><b>Important:</b> This version saves data only in this browser on this device. It does not publish or sync inventory between different visitors or devices. Export backups regularly.</div>
+    </section>
+    <section>
+      <div class="toolbar"><input id="search" placeholder="Search by product, company or category..."><select id="filter"><option value="all">All products</option><option value="low">Low stock</option></select></div>
+      <div class="grid" id="products"></div>
+    </section>
+  </div>
+</main>
+<script>
+const KEY='medical_store_products_v1';
+let products=load();
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return []}}
+function persist(){localStorage.setItem(KEY,JSON.stringify(products));render()}
+function money(n){return 'Rs '+Number(n||0).toLocaleString('en-PK',{maximumFractionDigits:2})}
+function safe(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){
+ document.getElementById('totalProducts').textContent=products.length;
+ document.getElementById('totalUnits').textContent=products.reduce((a,p)=>a+Number(p.quantity||0),0).toLocaleString();
+ document.getElementById('lowStock').textContent=products.filter(p=>Number(p.quantity)<=Number(p.lowAt||5)).length;
+ document.getElementById('stockValue').textContent=money(products.reduce((a,p)=>a+Number(p.price||0)*Number(p.quantity||0),0));
+ const q=document.getElementById('search').value.toLowerCase(), f=document.getElementById('filter').value;
+ const list=products.filter(p=>(f==='all'||Number(p.quantity)<=Number(p.lowAt||5)) && [p.name,p.company,p.category].join(' ').toLowerCase().includes(q));
+ const root=document.getElementById('products');
+ if(!list.length){root.innerHTML='<div class="empty">No products found. Add your first product using the form.</div>';return}
+ root.innerHTML=list.map(p=>`<article class="product">
+ <img src="${p.photo||'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22200%22%3E%3Crect width=%22100%25%22 height=%22100%25%22 fill=%22%23edf2f7%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dominant-baseline=%22middle%22 fill=%22%23708090%22 font-size=%2220%22%3ENo image%3C/text%3E%3C/svg%3E'}" alt="${safe(p.name)}">
+ <div class="product-body"><h3>${safe(p.name)}</h3><div class="muted">${safe(p.company||'No company')} · ${safe(p.category||'Other')}</div>
+ <div class="pills"><span class="pill ${Number(p.quantity)<=Number(p.lowAt||5)?'low':''}">Stock: ${Number(p.quantity)}</span>${p.expiry?`<span class="pill">Expiry: ${safe(p.expiry)}</span>`:''}</div>
+ <div class="price">${money(p.price)}</div><p class="muted">${safe(p.description||'')}</p>
+ <div class="actions"><button class="secondary" onclick="editProduct('${p.id}')">Edit</button><button class="danger" onclick="deleteProduct('${p.id}')">Delete</button></div></div></article>`).join('');
+}
+function resetForm(){document.getElementById('productForm').reset();document.getElementById('editId').value='';document.getElementById('lowAt').value=5;document.getElementById('formTitle').textContent='Add a Product';document.getElementById('saveBtn').textContent='Save Product';document.getElementById('cancelBtn').classList.add('hidden')}
+document.getElementById('productForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const id=document.getElementById('editId').value, old=products.find(p=>p.id===id);
+ let photo=old?.photo||'';
+ const file=document.getElementById('photo').files[0];
+ if(file){if(file.size>1500000){alert('Please choose an image smaller than 1.5 MB.');return}photo=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)})}
+ const p={id:id||String(Date.now())+'-'+Math.random().toString(16).slice(2),name:name.value.trim(),company:company.value.trim(),category:category.value,price:Number(price.value),quantity:Number(quantity.value),expiry:expiry.value,lowAt:Number(lowAt.value||5),description:description.value.trim(),photo};
+ if(old)products=products.map(x=>x.id===id?p:x);else products.unshift(p);
+ persist();resetForm();
+});
+function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;
+ ['name','company','category','price','quantity','expiry','lowAt','description'].forEach(k=>document.getElementById(k).value=p[k]??'');
+ document.getElementById('editId').value=id;document.getElementById('formTitle').textContent='Edit Product';document.getElementById('saveBtn').textContent='Update Product';document.getElementById('cancelBtn').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'});
+}
+function deleteProduct(id){if(confirm('Delete this product?')){products=products.filter(p=>p.id!==id);persist()}}
+document.getElementById('cancelBtn').onclick=resetForm;
+document.getElementById('search').addEventListener('input',render);document.getElementById('filter').addEventListener('change',render);
+document.getElementById('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(products,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='medical-store-backup.json';a.click();URL.revokeObjectURL(a.href)};
+document.getElementById('importBtn').onclick=()=>document.getElementById('importFile').click();
+document.getElementById('importFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data)||!data.every(p=>p&&p.name!==undefined))throw Error();if(confirm('Replace current products with this backup?')){products=data;persist()}}catch{alert('Invalid backup file.')}e.target.value=''};
+render();
+</script>
+</body></html>
